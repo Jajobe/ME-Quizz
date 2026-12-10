@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Maschinenelemente" />
+  <title>Maschinenelemente – iOS Lern-App</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            iosBg: '#F2F2F7',
+            iosCard: '#FFFFFF',
+            iosBlue: '#007AFF',
+            iosGreen: '#34C759',
+            iosRed: '#FF3B30',
+            iosOrange: '#FF9500',
+            iosGray: '#8E8E93',
+            iosSep: '#E5E5EA'
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', 'Inter', 'Helvetica Neue', 'Arial', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Normales vertikales Scrollen ohne 100vh/overflow-hidden Sperre */
+    html, body {
+      background-color: #F2F2F7;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Großzügiger Abstand unten, damit auf iOS Safari & Google Sites immer weit genug hochgescrollt werden kann */
+    .app-main {
+      padding-bottom: calc(140px + env(safe-area-inset-bottom, 20px));
+    }
+
+    .ios-card {
+      background: #FFFFFF;
+      border-radius: 16px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    }
+
+    .ios-header {
+      background: rgba(242, 242, 247, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    /* iOS Segmented Control */
+    .segmented-bg {
+      background: rgba(118, 118, 128, 0.12);
+      border-radius: 12px;
+      padding: 3px;
+    }
+    .segmented-btn-active {
+      background: #FFFFFF;
+      color: #111827;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+    }
+
+    /* iOS Toggle Switch */
+    .ios-switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .ios-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .ios-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #E5E5EA;
+      transition: 0.22s ease;
+      border-radius: 34px;
+    }
+    .ios-slider:before {
+      position: absolute;
+      content: "";
+      height: 24px;
+      width: 24px;
+      left: 2px;
+      bottom: 2px;
+      background-color: #FFFFFF;
+      transition: 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      border-radius: 50%;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+    }
+    .ios-switch input:checked + .ios-slider {
+      background-color: #34C759;
+    }
+    .ios-switch input:checked + .ios-slider:before {
+      transform: translateX(20px);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="font-sans text-gray-900 antialiased">
+
+  <!-- ==================== TOAST-BENACHRICHTIGUNG ==================== -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[80] hidden pointer-events-none">
+    <div class="bg-gray-900/92 text-white text-sm font-medium px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 backdrop-blur-md">
+      <span id="toast-icon" class="w-5 h-5 rounded-full bg-iosGreen text-white text-xs font-bold flex items-center justify-center">✓</span>
+      <span id="toast-msg">Gespeichert</span>
+    </div>
+  </div>
+
+  <!-- ==================== iOS BESTÄTIGUNGS-MODAL ==================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-[75] hidden items-center justify-center bg-black/40 backdrop-blur-xs p-5">
+    <div class="bg-white/95 backdrop-blur-xl rounded-2xl max-w-xs w-full overflow-hidden shadow-2xl animate-fade">
+      <div class="p-5 text-center">
+        <h3 id="confirm-title" class="text-lg font-semibold text-gray-900">Bestätigen</h3>
+        <p id="confirm-text" class="text-sm text-gray-600 mt-1.5 leading-relaxed"></p>
+      </div>
+      <div class="border-t border-iosSep flex">
+        <button id="confirm-cancel" class="flex-1 py-3.5 text-iosBlue font-normal text-base active:bg-gray-100 transition border-r border-iosSep">
+          Abbrechen
+        </button>
+        <button id="confirm-ok" class="flex-1 py-3.5 text-iosRed font-semibold text-base active:bg-gray-100 transition">
+          Bestätigen
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCHNELL-EDITOR (MUSTERLÖSUNG IM QUIZ ANPASSEN) ==================== -->
+  <div id="quick-edit-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/45 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl p-5 shadow-2xl animate-fade space-y-4 max-h-[88dvh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-gray-900">Musterlösung anpassen</h3>
+          <p class="text-xs text-iosGray">Markiere alle richtigen Antworten laut deiner PDF</p>
+        </div>
+        <button id="btn-close-quick-edit" class="p-2 rounded-full bg-iosBg text-iosGray active:opacity-70">✕</button>
+      </div>
+      <p id="quick-edit-qtext" class="text-sm font-medium text-gray-800 bg-iosBg p-3 rounded-xl"></p>
+      <div id="quick-edit-options" class="space-y-2"></div>
+      <button id="btn-save-quick-edit" class="w-full py-3.5 rounded-2xl bg-iosBlue text-white font-semibold text-base shadow-sm active:scale-[0.98] transition">
+        Musterlösung dauerhaft speichern
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== KATALOG-EDITOR MODAL (FRAGE BEARBEITEN / NEU) ==================== -->
+  <div id="catalog-editor-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/45 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-xl rounded-2xl max-h-[90dvh] flex flex-col shadow-2xl animate-fade overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-iosSep flex items-center justify-between">
+        <button id="btn-cancel-editor" class="text-iosBlue text-base font-normal active:opacity-60">Abbrechen</button>
+        <h3 id="editor-title" class="text-base font-bold text-gray-900">Frage bearbeiten</h3>
+        <button id="btn-save-editor" class="text-iosBlue text-base font-semibold active:opacity-60">Speichern</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-iosGray uppercase tracking-wider mb-1.5">Thema</label>
+          <select id="editor-topic" class="w-full rounded-xl bg-iosBg px-3.5 py-3 text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-iosBlue">
+            <option value="Schrauben">Schrauben</option>
+            <option value="Lager">Lager</option>
+            <option value="Getriebe">Getriebe</option>
+            <option value="Schweißen">Schweißen</option>
+            <option value="Festigkeit">Festigkeit</option>
+            <option value="Federn">Federn</option>
+            <option value="Sonstiges">Sonstiges</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-iosGray uppercase tracking-wider mb-1.5">Fragetext</label>
+          <textarea id="editor-text" rows="3" placeholder="Frage eingeben..." class="w-full rounded-xl bg-iosBg px-3.5 py-2.5 text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-iosBlue resize-none"></textarea>
+        </div>
+
+        <div class="space-y-2.5">
+          <label class="block text-xs font-semibold text-iosGray uppercase tracking-wider">Antworten (Häkchen = Richtig)</label>
+          <div id="editor-options" class="space-y-2.5"></div>
+        </div>
+
+        <div id="editor-delete-wrap" class="pt-2 hidden">
+          <button id="btn-delete-question" class="w-full py-3 rounded-xl bg-iosRed/10 text-iosRed font-semibold text-sm active:opacity-70 transition">
+            Frage aus Katalog löschen
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BACKUP MODAL (EXPORT / IMPORT JSON) ==================== -->
+  <div id="backup-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-black/45 backdrop-blur-xs p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl p-5 shadow-2xl animate-fade space-y-4 max-h-[88dvh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-gray-900">Lernstand sichern & laden</h3>
+        <button id="btn-close-backup" class="p-2 rounded-full bg-iosBg text-iosGray active:opacity-70">✕</button>
+      </div>
+      <p class="text-xs text-iosGray leading-relaxed">
+        Kopiere diesen Backup-Code, um deinen Lernstand auf ein anderes Gerät zu übertragen, oder füge einen gespeicherten Code ein.
+      </p>
+      <textarea id="backup-textarea" rows="6" class="w-full rounded-xl bg-iosBg p-3 text-xs font-mono text-gray-800 focus:outline-none focus:ring-2 focus:ring-iosBlue"></textarea>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btn-copy-backup" class="py-3 rounded-xl bg-iosBlue/12 text-iosBlue font-semibold text-sm active:opacity-70 transition">
+          Code kopieren
+        </button>
+        <button id="btn-import-backup" class="py-3 rounded-xl bg-iosBlue text-white font-semibold text-sm active:opacity-80 transition">
+          Code importieren
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== KOPFZEILE & OBEN LIEGENDE NAVIGATION ==================== -->
+  <header id="app-header" class="ios-header sticky top-0 z-30 border-b border-black/5">
+    <div class="max-w-xl mx-auto px-4 pt-3 pb-3 space-y-3">
+      <!-- Zeile 1: Titel -->
+      <div class="flex items-center justify-between gap-2">
+        <h1 class="text-xl font-bold tracking-tight text-gray-900">Maschinenelemente</h1>
+        <span id="storage-badge" class="text-[11px] font-semibold text-iosGreen bg-iosGreen/12 px-2.5 py-1 rounded-full">
+          Lokal gespeichert
+        </span>
+      </div>
+
+      <!-- Zeile 2: iOS Segmented Control (Lernen / Fortschritt / Katalog) -->
+      <nav id="main-segmented-nav" class="segmented-bg grid grid-cols-3 gap-1">
+        <button data-tab="learn" class="seg-btn segmented-btn-active py-2 rounded-[9px] text-sm font-semibold transition">
+          Lernen
+        </button>
+        <button data-tab="progress" class="seg-btn text-gray-600 py-2 rounded-[9px] text-sm font-semibold transition">
+          Fortschritt
+        </button>
+        <button data-tab="catalog" class="seg-btn text-gray-600 py-2 rounded-[9px] text-sm font-semibold transition">
+          Katalog
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== HAUPTCONTAINER (NORMALER SCROLL-FLUSS) ==================== -->
+  <main class="app-main max-w-xl w-full mx-auto px-4 pt-4">
+
+    <!-- ==================== VIEW 1: LERNEN ==================== -->
+    <section id="view-learn" class="space-y-4 animate-fade">
+
+      <!-- Kompakte Fortschrittskarte mit Ringanzeige -->
+      <div class="ios-card p-5 flex items-center gap-4">
+        <div class="relative w-20 h-20 flex-shrink-0">
+          <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+            <circle cx="40" cy="40" r="33" stroke="#E5E5EA" stroke-width="7" fill="none" />
+            <circle id="dash-ring" cx="40" cy="40" r="33" stroke="#007AFF" stroke-width="7" fill="none"
+              stroke-linecap="round" stroke-dasharray="207.35" stroke-dashoffset="207.35" class="transition-all duration-500" />
+          </svg>
+          <div class="absolute inset-0 flex items-center justify-center">
+            <span id="dash-ring-pct" class="text-base font-bold text-gray-900">0%</span>
+          </div>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-xs font-semibold text-iosGray uppercase tracking-wider">Lernfortschritt</p>
+          <p id="dash-mastered" class="text-xl font-bold text-gray-900 mt-0.5">0 von 60 gemeistert</p>
+          <p id="dash-accuracy" class="text-xs text-iosGray mt-1">Erfolgsquote: – %</p>
+        </div>
+      </div>
+
+      <!-- Schnellstart-Buttons -->
+      <div class="space-y-2.5">
+        <h2 class="text-xs font-bold text-iosGray uppercase tracking-wider px-1">Schnellstart</h2>
+
+        <button id="btn-start-all" class="w-full ios-card p-4 flex items-center justify-between text-left active:scale-[0.98] transition">
+          <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-xl bg-iosBlue/12 text-iosBlue flex items-center justify-center text-xl">📚</div>
+            <div>
+              <p class="font-semibold text-gray-900 text-base">Alle Fragen lernen</p>
+              <p id="sub-start-all" class="text-xs text-iosGray">Kompletter Katalog (60 Fragen)</p>
+            </div>
+          </div>
+          <span class="text-gray-400 text-lg font-semibold">›</span>
+        </button>
+
+        <button id="btn-start-wrong" class="w-full ios-card p-4 flex items-center justify-between text-left active:scale-[0.98] transition disabled:opacity-45 disabled:pointer-events-none">
+          <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-xl bg-iosRed/12 text-iosRed flex items-center justify-center text-xl">🎯</div>
+            <div>
+              <p class="font-semibold text-gray-900 text-base">Fehler wiederholen</p>
+              <p class="text-xs text-iosGray">Falsch beantwortete Fragen gezielt üben</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="badge-wrong" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-iosRed text-white">0</span>
+            <span class="text-gray-400 text-lg font-semibold">›</span>
+          </div>
+        </button>
+
+        <button id="btn-start-exam" class="w-full ios-card p-4 flex items-center justify-between text-left active:scale-[0.98] transition">
+          <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-xl bg-iosOrange/12 text-iosOrange flex items-center justify-center text-xl">⏱️</div>
+            <div>
+              <p class="font-semibold text-gray-900 text-base">Prüfungssimulation</p>
+              <p class="text-xs text-iosGray">20 Zufallsfragen · 20 Min. Timer · 60 % zum Bestehen</p>
+            </div>
+          </div>
+          <span class="text-gray-400 text-lg font-semibold">›</span>
+        </button>
+      </div>
+
+      <!-- Lern-Optionen -->
+      <div class="ios-card divide-y divide-iosSep">
+        <div class="px-4 py-3 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-gray-900">Ungeübte Fragen zuerst</p>
+            <p class="text-xs text-iosGray">Aus = alle Fragen zufällig gemischt</p>
+          </div>
+          <label class="ios-switch">
+            <input type="checkbox" id="toggle-unseen-first" checked />
+            <span class="ios-slider"></span>
+          </label>
+        </div>
+        <div class="px-4 py-3 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-gray-900">Anzahl richtiger Antworten zeigen</p>
+            <p class="text-xs text-iosGray">Aus = echte Prüfungsbedingungen</p>
+          </div>
+          <label class="ios-switch">
+            <input type="checkbox" id="toggle-hint-count" />
+            <span class="ios-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Themengebiete (6 Karten) -->
+      <div class="space-y-2.5">
+        <h2 class="text-xs font-bold text-iosGray uppercase tracking-wider px-1">Themengebiete</h2>
+        <div id="topics-grid" class="grid grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: QUIZ-ANSICHT (IM NORMALEN SCROLL-FLUSS!) ==================== -->
+    <section id="view-quiz" class="hidden space-y-4 animate-fade">
+      <!-- Quiz-Kopfzeile -->
+      <div class="flex items-center justify-between gap-2">
+        <button id="btn-quiz-back" class="flex items-center gap-1 text-iosBlue font-semibold text-base py-1 active:opacity-60">
+          <span>‹</span> Zurück
+        </button>
+        <div class="flex items-center gap-2">
+          <span id="quiz-topic-pill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-iosBlue/10 text-iosBlue">Schrauben</span>
+          <span id="quiz-timer-pill" class="hidden text-xs font-mono font-semibold px-2.5 py-1 rounded-full bg-gray-200 text-gray-800">20:00</span>
+        </div>
+        <button id="btn-quiz-edit" title="Musterlösung anpassen" class="px-2.5 py-1.5 rounded-full bg-white text-sm shadow-xs active:scale-95 transition">
+          ✏️
+        </button>
+      </div>
+
+      <!-- Fortschrittsbalken -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs font-medium text-iosGray">
+          <span id="quiz-progress-text">Frage 1 / 10</span>
+          <span id="quiz-hint-text" class="hidden text-iosBlue font-semibold"></span>
+        </div>
+        <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+          <div id="quiz-progress-bar" class="h-full bg-iosBlue rounded-full transition-all duration-300" style="width: 10%"></div>
+        </div>
+      </div>
+
+      <!-- Frage-Karte -->
+      <div class="ios-card p-5">
+        <h2 id="quiz-question-text" class="text-lg sm:text-xl font-bold text-gray-900 leading-snug"></h2>
+      </div>
+
+      <!-- 4 Antwort-Karten (a-d) -->
+      <div id="quiz-options-list" class="space-y-2.5"></div>
+
+      <!-- Feedback-Box -->
+      <div id="quiz-feedback-box" class="hidden rounded-2xl p-4 text-sm font-semibold"></div>
+
+      <!-- PRIMÄRER ACTION-BUTTON: DIREKT IM NORMALEN SCROLL-FLUSS (16px Abstand nach oben, NIEMALS fixed!) -->
+      <div class="pt-4">
+        <button id="btn-quiz-primary" class="w-full py-4 rounded-2xl bg-iosBlue text-white font-semibold text-base shadow-md active:scale-[0.98] transition disabled:opacity-40">
+          Antwort prüfen
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2B: QUIZ-AUSWERTUNG ==================== -->
+    <section id="view-result" class="hidden space-y-4 animate-fade">
+      <div class="ios-card p-6 text-center space-y-3">
+        <div id="res-icon" class="text-5xl">🏆</div>
+        <h2 id="res-title" class="text-2xl font-bold text-gray-900">Geschafft!</h2>
+        <p id="res-sub" class="text-sm text-iosGray"></p>
+        <div id="res-exam-badge" class="hidden inline-block px-4 py-1.5 rounded-full text-xs font-bold"></div>
+
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <div class="bg-iosBg rounded-xl p-3">
+            <p class="text-xs text-iosGray uppercase">Ergebnis</p>
+            <p id="res-percent" class="text-2xl font-bold text-iosBlue mt-0.5">0%</p>
+          </div>
+          <div class="bg-iosBg rounded-xl p-3">
+            <p class="text-xs text-iosGray uppercase">Richtig</p>
+            <p id="res-score" class="text-2xl font-bold text-gray-900 mt-0.5">0 / 0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Liste der falsch beantworteten Fragen -->
+      <div id="res-wrong-card" class="hidden ios-card p-4 space-y-3">
+        <h3 class="text-xs font-bold text-iosRed uppercase tracking-wider px-1">Falsch beantwortete Fragen</h3>
+        <div id="res-wrong-list" class="divide-y divide-iosSep"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <button id="btn-res-retry-wrong" class="hidden py-3.5 rounded-2xl bg-iosOrange text-white font-semibold text-base shadow-sm active:scale-[0.98] transition">
+          Fehler jetzt üben
+        </button>
+        <button id="btn-res-home" class="py-3.5 rounded-2xl bg-iosBlue text-white font-semibold text-base shadow-sm active:scale-[0.98] transition">
+          Zurück zur Übersicht
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: FORTSCHRITT ==================== -->
+    <section id="view-progress" class="hidden space-y-5 animate-fade">
+      <!-- Gesamtstatistik -->
+      <div class="grid grid-cols-2 gap-3">
+        <div class="ios-card p-4">
+          <p class="text-xs font-medium text-iosGray">Gemeistert</p>
+          <p id="stat-mastered" class="text-2xl font-bold text-iosGreen mt-1">0 / 60</p>
+        </div>
+        <div class="ios-card p-4">
+          <p class="text-xs font-medium text-iosGray">Beantwortet</p>
+          <p id="stat-seen" class="text-2xl font-bold text-gray-900 mt-1">0 / 60</p>
+        </div>
+        <div class="ios-card p-4">
+          <p class="text-xs font-medium text-iosGray">Genauigkeit</p>
+          <p id="stat-accuracy" class="text-2xl font-bold text-iosBlue mt-1">– %</p>
+        </div>
+        <div class="ios-card p-4">
+          <p class="text-xs font-medium text-iosGray">Prüfungen</p>
+          <p id="stat-exams" class="text-2xl font-bold text-gray-900 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- Fortschritt pro Thema -->
+      <div class="ios-card p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-gray-900">Fortschritt pro Thema</h2>
+          <div class="flex items-center gap-2.5 text-[11px] text-iosGray">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-iosGreen"></span>Gemeistert</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-iosRed"></span>Falsch</span>
+          </div>
+        </div>
+        <div id="progress-topic-bars" class="space-y-3.5"></div>
+      </div>
+
+      <!-- Backup & Reset -->
+      <div class="ios-card p-4 space-y-2.5">
+        <h2 class="text-sm font-bold text-gray-900">Datensicherung</h2>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="btn-open-backup" class="py-3 rounded-xl bg-iosBlue/12 text-iosBlue font-semibold text-sm active:opacity-70 transition">
+            Backup Export / Import
+          </button>
+          <button id="btn-reset-progress" class="py-3 rounded-xl bg-iosRed/10 text-iosRed font-semibold text-sm active:opacity-70 transition">
+            Lernstand zurücksetzen
+          </button>
+        </div>
+      </div>
+
+      <!-- Verlauf -->
+      <div class="space-y-2.5">
+        <h2 class="text-xs font-bold text-iosGray uppercase tracking-wider px-1">Letzte Sitzungen</h2>
+        <div id="history-list" class="space-y-2.5"></div>
+        <div id="history-empty" class="ios-card p-7 text-center space-y-1">
+          <p class="text-3xl">📈</p>
+          <p class="text-sm font-semibold text-gray-900">Noch keine Sitzungen gespeichert</p>
+          <p class="text-xs text-iosGray">Starte ein Quiz oder eine Prüfungssimulation im Tab „Lernen“.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: KATALOG ==================== -->
+    <section id="view-catalog" class="hidden space-y-3.5 animate-fade">
+      <div class="flex items-center gap-2">
+        <input id="catalog-search" type="search" placeholder="Fragen durchsuchen..."
+          class="flex-1 px-4 py-2.5 rounded-xl bg-white text-sm text-gray-900 placeholder-iosGray shadow-xs focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+        <button id="btn-new-question" class="px-3.5 py-2.5 rounded-xl bg-iosBlue text-white font-semibold text-sm shadow-xs active:scale-95 transition flex-shrink-0">
+          + Neue Frage
+        </button>
+      </div>
+
+      <!-- Themen-Filter -->
+      <div id="catalog-chips" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+      <!-- Fragenliste -->
+      <div id="catalog-list" class="space-y-2.5"></div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. VOLLSTÄNDIGER FRAGENKATALOG (ALLE 60 FRAGEN EXAKT ÜBERNOMMEN)
+    // =========================================================================
+    const BASE_QUESTIONS = [
+      // --- Thema: Schrauben (10 Fragen) ---
+      { id: "q01", topic: "Schrauben", text: "Welche Aussagen zum Anziehfaktor sind richtig?", options: ["Er ist beim Anziehen von Hand am Größten.", "Er ist beim Anziehen von Hand am Kleinsten.", "Er gibt an mit welchem Faktor eine Schraubenverbindung angezogen werden sollte.", "Er gibt an um welchen Faktor sich die Schraubenverbindung setzt."], correct: [0] },
+      { id: "q02", topic: "Schrauben", text: "Wann entsteht bei einer Schraubverbindung Auflagerreibungsmoment?", options: ["Beim Einwirken einer Betriebskraft", "Beim Lösen einer Schraubenverbindung", "Beim Setzen einer Schraubenverbindung", "Beim Anziehen einer Schraubenverbindung"], correct: [1, 3] },
+      { id: "q03", topic: "Schrauben", text: "Wozu dienen Bewegungsschrauben?", options: ["Zum Übersetzen von Längsbewegungen", "Zur Umwandlung von Drehbewegungen in Längsbewegungen", "Zur Umwandlung von Längsbewegungen in Drehbewegungen", "Zum Übersetzen von Drehbewegungen"], correct: [1] },
+      { id: "q04", topic: "Schrauben", text: "Welche Eigenschaften haben Dehnschrauben?", options: ["Sie sind aus hochfestem Stahl hergestellt und werden insbesondere bei hauptsächlich ruhenden Belastungen verwendet.", "Sie sind aus weichem, dehnfähigem Stahl hergestellt und werden insbesondere bei hohen dynamischen Belastungen verwendet.", "Sie sind aus hochfestem Stahl hergestellt und werden insbesondere bei hohen dynamischen Belastungen verwendet.", "Sie sind aus weichem, dehnfähigem Stahl hergestellt und werden insbesondere bei hauptsächlich ruhenden Belastungen verwendet."], correct: [2] },
+      { id: "q05", topic: "Schrauben", text: "Wodurch kann sich eine Schraubverbindung setzen?", options: ["Durch Querkräfte", "Durch Kriechvorgänge im Werkstoff", "Durch die Torsion der Schraube", "Durch plastische Verformung"], correct: [1, 3] },
+      { id: "q06", topic: "Schrauben", text: "Können in der Fahrzeugtechnik mit Hilfe einer Schraubverbindung Querkräfte übertragen werden?", options: ["Ja, über die Bolzenwirkung der Schraube", "Nein", "Ja, über die durch eine Vorspannkraft erzeugte Reibkraft", "Ja, nur mit speziell für Querkraft ausgelegten Schrauben"], correct: [2] },
+      { id: "q07", topic: "Schrauben", text: "Welche zwei Größen müssen Sie zum Nachweis der Dauerhaltbarkeit einer Schraubverbindung berechnen und miteinander vergleichen?", options: ["Ausschlagsfestigkeit", "Ausschlagspannung", "Montagevorspannkraft", "Betriebskraft der Schraube"], correct: [0, 1] },
+      { id: "q08", topic: "Schrauben", text: "Eine Schraubverbindung wird durch die Betriebskraft so belastet, dass die Druckspannung in den verspannten Teilen steigt. Was bedeutet dies für die Schraubkraft?", options: ["Die Kraft wird je nach Nachgiebigkeitsverhältnis zwischen den Teilen und Schraube größer oder kleiner.", "Die Kraft in der Schraube bleibt unverändert.", "Die Kraft in der Schraube wird größer.", "Die Kraft in der Schraube wird kleiner."], correct: [3] },
+      { id: "q09", topic: "Schrauben", text: "Kann sich eine Schraubverbindung selbsttätig lösen?", options: ["Nein, das Gewinde ist selbsthemmend", "Nein, da Schraube und Mutter die gleiche Steigung besitzen", "Ja, bei großem Verhältnis von schwingender Betriebskraft zu Vorspannkraft", "Ja, wenn durch Setzen die Vorspannkraft Null wird"], correct: [2, 3] },
+      { id: "q10", topic: "Schrauben", text: "Welche Schraubensicherungsmaßnahmen gibt es?", options: ["Normschraube mit mikroverkapselter Schraubensicherung", "Mutter mit Polyamidring", "Schraube mit Federring", "Schraube mit Zahnscheibe"], correct: [0, 1] },
+
+      // --- Thema: Lager (10 Fragen) ---
+      { id: "q11", topic: "Lager", text: "Welche Aufgaben haben Lager?", options: ["Innere Kräfte nach außen abführen", "Relativ zueinander bewegliche Teile abstützen und führen", "Schwingungen dämpfen", "Wirkende äußere Kräfte aufnehmen"], correct: [1, 3] },
+      { id: "q12", topic: "Lager", text: "Nach welchen nachfolgenden Punkten werden Lager eingeteilt?", options: ["Nach der Funktion", "Nach der Kontaktart", "Nach der Hauptbelastung", "Nach der Montagemöglichkeit"], correct: [0, 1, 2] },
+      { id: "q13", topic: "Lager", text: "Welche Aussage bezüglich der Funktion von Festlagern ist richtig?", options: ["Aufnahme von Längskräften in beiden Richtungen und Querkräften", "Aufnahme nur von Querkräften und Verschieblichkeit in Längsrichtung", "Aufnahme von Längskräften nur in einer Richtung und Querkräften", "Aufnahme nur von Längskräften und Querkräften in nur einer Richtung"], correct: [0] },
+      { id: "q14", topic: "Lager", text: "Welche Aussagen zum Rillenkugellager sind richtig?", options: ["Rillenkugellager können Wellenverlagerung ausgleichen", "Rillenkugellager können keine Axialkräfte aufnehmen", "Rillenkugellager verlangen genau fluchtende Lagerstellen", "Rillenkugellager sind starre Lager"], correct: [2, 3] },
+      { id: "q15", topic: "Lager", text: "Welche Lager zeichnen sich durch kleine Baudurchmesser, größere radiale Starrheit gegenüber anderen Lagerbauformen und durch geringe Empfindlichkeit gegen stoßartige Belastung aus?", options: ["Zylinderrollenlager", "Nadellager", "Pendelkugellager", "Schulterkugellager"], correct: [1] },
+      { id: "q16", topic: "Lager", text: "Können Nadellager Axialkräfte übertragen?", options: ["Ja, wenn zwei spiegelverkehrte Lager verbaut werden, da Nadellager Axialkräfte nur in einer Richtung übertragen können.", "Ja, Nadellager können grundsätzlich Axialkräfte übertragen.", "Nein, Nadellager können grundsätzlich auch in Kombination mit anderen Lagertypen keine Axialkräfte übertragen.", "Nein, Axialkräfte können nur in Kombination mit einem anderen Lagertyp übertragen werden."], correct: [3] },
+      { id: "q17", topic: "Lager", text: "Welche Fehler lassen sich durch Pendelkugellager ausgleichen?", options: ["Verkantung aus Radialversatz", "Verkantung aus Winkelfehler der Bohrung", "Verkantung aus Durchbiegung der Welle", "Ausgleich von Toleranzfehlern des Bohrungsdurchmessers"], correct: [1, 2] },
+      { id: "q18", topic: "Lager", text: "Welche Angaben gehören unter anderem zu den Basiszeichen bei der Lagerbezeichnung?", options: ["Lagerbohrung", "Genauigkeit", "Lagerart", "Käfigausführung"], correct: [0, 2] },
+      { id: "q19", topic: "Lager", text: "Was wird unter Umfangs- und Punktlast verstanden?", options: ["Punktlast: Der Ring steht relativ zur Lastrichtung still.", "Punktlast: Der Ring läuft relativ zur Lastrichtung.", "Umfangslast: Der Ring läuft relativ zur Lastrichtung.", "Umfangslast: Der Ring steht relativ zur Lastrichtung still."], correct: [0, 2] },
+      { id: "q20", topic: "Lager", text: "Welche Schäden können durch Beanspruchung an Wälzlagern entstehen?", options: ["Bruch", "Riefenbildung", "Verformung", "Pittingbildung"], correct: [0, 1, 2, 3] },
+
+      // --- Thema: Getriebe (10 Fragen) ---
+      { id: "q21", topic: "Getriebe", text: "Welche Übertragungsfunktionen müssen durch Zahnradgetriebe sichergestellt sein?", options: ["Winkelgeschwindigkeit", "Kräfte", "Winkel", "Winkelbeschleunigung"], correct: [0, 1, 2, 3] },
+      { id: "q22", topic: "Getriebe", text: "Welche Ausfallursachen können Zahnräder haben?", options: ["Zahnbruch", "Zahn-fading", "Verschleiß", "Pitting-Bildung"], correct: [0, 2, 3] },
+      { id: "q23", topic: "Getriebe", text: "Welche Aussagen sind richtig? Bei einem Zahnradpaar...", options: ["... ist an der Antriebswelle die Drehzahl kleiner als am Antriebsrad, so ist das Abtriebsmoment größer als das Antriebsmoment.", "... ist an der Antriebswelle die Drehzahl kleiner als am Antriebsrad, so ist das Abtriebsmoment kleiner als das Antriebsmoment.", "... ist an der Antriebswelle die Drehzahl größer als am Antriebsrad, so ist das Abtriebsmoment größer als das Antriebsmoment.", "... ist an der Antriebswelle die Drehzahl größer als am Antriebsrad, so ist das Abtriebsmoment kleiner als das Antriebsmoment."], correct: [1, 2] },
+      { id: "q24", topic: "Getriebe", text: "Was sind Evolventen?", options: ["Evolventen sind Kurven, die einen Punkt einer Kurve beschreiben, der auf einem Kreis abrollt.", "Evolventen sind Kurven, die einen Punkt einer Parabel beschreiben, der auf einem Kreis abrollt.", "Evolventen sind Kurven, die einen Punkt einer Geraden beschreiben, der auf einem Kreis abrollt.", "Evolventen sind Kurven, die einen Punkt eines Kreises beschreiben, der auf einem Kreis abrollt."], correct: [2] },
+      { id: "q25", topic: "Getriebe", text: "Welche Aussagen zu Zahnradgetrieben sind richtig?", options: ["Es können unerwünschte Schwingungen auftreten.", "Sie haben einen relativ hohen Wirkungsgrad.", "Sie sind teilweise oder vollständig mit einem Gehäuse umschlossen.", "Sie bestehen mindestens aus einem Zahnradpaar."], correct: [0, 1, 2, 3] },
+      { id: "q26", topic: "Getriebe", text: "Aus welchen Bezeichnungen/Faktoren setzt sich die Zahnteilung p zusammen?", options: ["Zahndicke und Lückenweite", "Kopfhöhe und Fußhöhe", "Kreiszahl pi und Modul", "Zahnhöhe des Bezugsprofils und gemeinsame Zahnhöhe"], correct: [0, 2] },
+      { id: "q27", topic: "Getriebe", text: "Was wird unter dem „Modul“ verstanden?", options: ["Der Modul ist ein Grundmaß, auf das alle übrigen Größen der Verzahnung bezogen werden.", "Der Modul bezeichnet die Form der Verzahnung.", "Der Modul beschreibt den Zusammenhang des Zahnraddurchmessers bezogen auf die Zähnezahl.", "Ein Modul ist ein Bauteil des Getriebes."], correct: [0, 2] },
+      { id: "q28", topic: "Getriebe", text: "Welche Aussagen zum „Unterschnitt“ sind richtig?", options: ["Der Unterschnitt ist für das kontinuierliche Abrollen des Gegenrades erforderlich, wenn dieses den treibenden Zahn untergräbt.", "Unterschnitt ist das ungewollte Wegschneiden eines Teils der Zahnflanke.", "Wenn die Grenzzähnezahl unterschritten wird, muss bei der Fertigung ein Unterschnitt erfolgen.", "Unterschnitt bezeichnet das unterschiedliche Aufeinandertreffen der Zahnflanken."], correct: [1] },
+      { id: "q29", topic: "Getriebe", text: "Warum werden Stirnräder mit einer Schrägverzahnung versehen?", options: ["Ruhigerer Lauf", "Höhere Belastbarkeit", "Kostengünstigere Herstellung", "Einfachere Herstellung"], correct: [0, 1] },
+      { id: "q30", topic: "Getriebe", text: "Welche Nachteile ergeben sich durch die Geometrie der Schrägstirnräder mit Evolventenverzahnung?", options: ["Durch die Schrägung entstehen unter Belastung Axialkräfte", "Höhere Reibung, geringerer Wirkungsgrad", "Bei gleicher Zähnezahl größerer Durchmesser", "Durch die Schrägung entsteht eine zusätzliche Belastung für Welle und Lager"], correct: [0, 2, 3] },
+
+      // --- Thema: Schweißen (10 Fragen) ---
+      { id: "q31", topic: "Schweißen", text: "Welche Auswirkungen hat die durch örtliche Erwärmung bedingte behinderte Wärmeausdehnung an geschweißten Bauteilen?", options: ["Gefügeveränderung im Bauteil", "Verformung", "Eigenspannung", "Schrumpfungen"], correct: [1, 2, 3] },
+      { id: "q32", topic: "Schweißen", text: "Ein Metall-Stab wird eingespannt und wieder erhitzt bis er in der Mitte flüssig wird. Danach kühlt er wieder auf seine Ausgangstemperatur ab. Welche Länge L hat der Stab nun?", options: ["Er ist kürzer als vorher.", "Er ist länger als vorher.", "Er ist genauso lang wie vorher.", "Das kann man nicht vorhersagen."], correct: [2] },
+      { id: "q33", topic: "Schweißen", text: "Auf welche Ausfallursachen müssen Sie eine Punktschweißverbindung nachrechnen?", options: ["Wärmeeinfluss", "Scherung", "Lochleibungsdruck", "Normalspannung"], correct: [1, 2] },
+      { id: "q34", topic: "Schweißen", text: "Welche Nahtarten gibt es beim Schweißen?", options: ["V-Naht", "U-Naht", "Y-Naht", "I-Naht"], correct: [0, 1, 2, 3] },
+      { id: "q35", topic: "Schweißen", text: "Ein freiliegender Stab wird erhitzt und kühlt danach wieder auf seine Ausgangstemperatur ab. Welche Länge L hat der Stab nun?", options: ["Das kann man nicht vorhersagen.", "Er ist länger als vorher.", "Er ist kürzer als vorher.", "Er ist genauso lang wie vorher."], correct: [3] },
+      { id: "q36", topic: "Schweißen", text: "Wozu sind Schweißverbindungen besonders geeignet?", options: ["Zum Einsatz bei höheren Betriebstemperaturen.", "Zum kostengünstigen Verbinden von Einzelstücken.", "Für dichte Fügestellen.", "Zum Übertragen von Kräften und Momenten."], correct: [0, 1, 2, 3] },
+      { id: "q37", topic: "Schweißen", text: "Ein Metall-Stab wird zwischen zwei Begrenzungen gelegt und erhitzt bis er in der Mitte flüssig wird. Danach kühlt er wieder auf seine Ausgangstemperatur ab. Welche Länge L hat der Stab nun?", options: ["Das kann man nicht vorhersagen.", "Er ist kürzer als vorher.", "Er ist genauso lang wie vorher.", "Er ist länger als vorher."], correct: [1] },
+      { id: "q38", topic: "Schweißen", text: "Für welche Beanspruchungsarten sind Punktschweißverbindungen besonders geeignet?", options: ["Scherzug", "Torsion im Einzelpunkt", "Kopfzug", "Schälen"], correct: [0] },
+      { id: "q39", topic: "Schweißen", text: "Welche ist die sicherste Schweißverbindung bei dynamischer Beanspruchung?", options: ["Kehlnaht", "Stumpfnaht", "Punktschweißnaht", "Überlappungsnaht"], correct: [1] },
+      { id: "q40", topic: "Schweißen", text: "Welche konstruktiven Größen müssen Sie bei der Auslegung von Punktschweißverbindungen festlegen?", options: ["Durchmesser eines Schweißpunktes", "Schnittigkeit der Verbindung", "Anzahl der Schweißpunkte", "Blechstärke"], correct: [0, 1, 2, 3] },
+
+      // --- Thema: Festigkeit (10 Fragen) ---
+      { id: "q41", topic: "Festigkeit", text: "Was ist das Ziel des dynamischen Festigkeitsnachweises?", options: ["Vergleich der vorhandenen Spannung mit der ertragbaren Spannung unter den konstruktiven Randbedingungen des Bauteils und Beanspruchungen.", "Vergleich der maximalen Spannung in der neutralen Faser mit der maximalen Spannung an der Oberfläche des gekerbten Bauteils.", "Vergleich der maximalen Spannung im Bauteil mit der ertragbaren Spannung bei Dauerbelastung.", "Vergleich der maximalen Spannung im einachsigen Zugversuch mit den minimalen Spannungen bei dynamischer Dauerbelastung."], correct: [0] },
+      { id: "q42", topic: "Festigkeit", text: "Die dynamische Kerbwirkungszahl βk ...", options: ["... erfasst nur die Kerbgeometrie.", "... muss auf den Bauteildurchmesser umgerechnet werden.", "... muss nicht auf den Bauteildurchmesser umgerechnet werden, wenn der Bauteildurchmesser gleich dem Probendurchmesser ist.", "... erfasst neben der Kerbgeometrie auch das Werkstoffverhalten."], correct: [1, 2, 3] },
+      { id: "q43", topic: "Festigkeit", text: "Welcher Wert ist für die erforderliche Sicherheit gegen Bruch mindestens nötig?", options: ["2,0", "1,0", "0,9", "1,5"], correct: [3] },
+      { id: "q44", topic: "Festigkeit", text: "Der Anwendungsfaktor KA berücksichtigt?", options: ["Anwendung spezieller Härteverfahren.", "Stöße der Antriebsmaschine.", "Stöße der Arbeitsmaschine.", "Oberflächenverfestigung."], correct: [1, 2] },
+      { id: "q45", topic: "Festigkeit", text: "Beim allgemeinen Festigkeitsnachweis ...", options: ["... ist die vorhandene Spannung gleich Bauteilfestigkeit multipliziert mit der vorhandenen Spannung.", "... ist die vorhandene Sicherheit gleich Bauteilfestigkeit dividiert durch vorhandene Spannung.", "... ist die vorhandene Sicherheit immer kleiner als die erforderliche Sicherheit.", "... ist die erforderliche Sicherheit gleich oder kleiner gleich Bauteilfestigkeit dividiert durch die vorhandene Spannung."], correct: [1, 3] },
+      { id: "q46", topic: "Festigkeit", text: "Für die dynamische Festigkeit gilt:", options: ["Kerben aus Geometrie oder Metallurgie ergeben Spannungsspitzen.", "Kerben führen zu ungleichen Spannungsverteilungen und dadurch zum Ermüden des Werkstoffs.", "Mikrorisse entstehen nur im Inneren des Bauteils.", "Das Werkstoffverhalten bei Schwingbeanspruchung wird durch die Spannungsverteilung bestimmt."], correct: [0, 1, 3] },
+      { id: "q47", topic: "Festigkeit", text: "Durch welche Art von Oberflächenverfestigung lässt sich die Dauerfestigkeit des Bauteils erhöhen?", options: ["Härten", "Nachpressen", "Sandstrahlen", "Kugelstrahlen"], correct: [0, 3] },
+      { id: "q48", topic: "Festigkeit", text: "Wie ist der Name des wichtigsten Dauerfestigkeitsschaubildes?", options: ["Hertzsches-Diagramm", "Smith-Diagramm", "Wöhler-Diagramm", "Sommerfeld-Diagramm"], correct: [1] },
+      { id: "q49", topic: "Festigkeit", text: "Welche Aussagen zu Entlastungskerben und Durchdringungskerben sind richtig?", options: ["Durchdringungskerben dienen zur Erzeugung eines gleichmäßigen Kraftlinienverlaufs.", "Entlastungskerben dienen zur Erzeugung eines gleichmäßigeren Kraftlinienverlaufs.", "Bei Entlastungskerben sind mindestens zwei Kerbstellen an derselben Stelle des Bauteils.", "Durchdringungskerben sind Entlastungskerben möglichst zu bevorzugen."], correct: [1] },
+      { id: "q50", topic: "Festigkeit", text: "Der Festigkeitsnachweis bei Bauteilen mit größerem Durchmesser als der Probendurchmesser wird durch ...", options: ["... den formelzahlabhängigen Größeneinflussfaktor Ka berücksichtigt.", "... den metallurgischen Größeneinflussfaktor Km berücksichtigt.", "... den technologischen Größeneinflussfaktor Kt berücksichtigt.", "... den geometrischen Größeneinflussfaktor Kg berücksichtigt."], correct: [2, 3] },
+
+      // --- Thema: Federn (10 Fragen) ---
+      { id: "q51", topic: "Federn", text: "Welche Aufgabengebiete von Federn gibt es?", options: ["Ausgleich bei Wärmeausdehnung", "Speicherung von potentieller Energie", "Schwingungssysteme", "Aufnahme von Stößen"], correct: [0, 1, 2, 3] },
+      { id: "q52", topic: "Federn", text: "Welche Möglichkeiten der Endbearbeitung gibt es bei zylindrischen Federn?", options: ["angelegt", "gefräst", "geschmiedet", "geschliffen"], correct: [0, 3] },
+      { id: "q53", topic: "Federn", text: "Welche Aussagen zu geschichteten Blattfedern und Einblattfedern sind richtig?", options: ["Bei der Einblattfeder ist der Momentenverlauf über die Länge der Feder parabelförmig", "Die geschichtete Blattfeder hat gegenüber der Einblattfeder eine bessere Werkstoffausdehnung", "Die geschichtete Blattfeder ist kostengünstiger als die Einblattfeder", "Eine geschichtete Blattfeder hat Reibungsverluste"], correct: [2, 3] },
+      { id: "q54", topic: "Federn", text: "Was kann bei einer Tellerfederkombination zwischen den Einzelelementen entstehen?", options: ["Blockierung", "Verschweißung", "Funkenflug", "Reibung"], correct: [3] },
+      { id: "q55", topic: "Federn", text: "Als was kann eine zylindrische Schraubenfeder mit Kreisquerschnitt aufgefasst werden?", options: ["Tellerfeder mit Steigung", "Gedrehte Blattfeder", "Schraubenlinienförmige Drehstabfeder", "Schneckenfeder"], correct: [2] },
+      { id: "q56", topic: "Federn", text: "Nach welchen Beanspruchungen können Metallfedern eingeteilt werden?", options: ["Torsion", "Zug/Druck", "Biegung", "Scherung"], correct: [0, 1, 2] },
+      { id: "q57", topic: "Federn", text: "Wie verhalten sich Wege und Kräfte bei parallel geschalteten Federn mit gleicher Federrate?", options: ["Die Federkräfte beider Federn sind unterschiedlich", "Die Federwege beider Federn sind gleich", "Die Summe der Kehrwerte der Einzelkräfte entspricht der Gesamtkraft", "Die Federkräfte beider Federn sind gleich"], correct: [1, 3] },
+      { id: "q58", topic: "Federn", text: "Eine Parabelfeder zeichnet aus:", options: ["Hohe Durchbiegung und hohe Federarbeit", "Blattstärke ist eine kubische Parabel", "Blattstärke ist eine quadratische Parabel", "Hohe Durchbiegung und geringe Federarbeit"], correct: [0, 2] },
+      { id: "q59", topic: "Federn", text: "Auf welche Ausfallursachen ist eine auf Druck beanspruchte Feder zu prüfen?", options: ["Knickung", "Blockierung", "Verdrehung", "Riss"], correct: [0, 1] },
+      { id: "q60", topic: "Federn", text: "Welche Arten von Federkennlinien gibt es?", options: ["progressiv", "degressiv", "aggressiv", "linear"], correct: [0, 1, 3] }
+    ];
+
+    const TOPICS = [
+      { name: "Schrauben", icon: "🔩" },
+      { name: "Lager", icon: "⚙️" },
+      { name: "Getriebe", icon: "🔧" },
+      { name: "Schweißen", icon: "⚡" },
+      { name: "Festigkeit", icon: "🛡️" },
+      { name: "Federn", icon: "🌀" }
+    ];
+    const LETTERS = ["a", "b", "c", "d"];
+    const STORAGE_KEY = "me_lernapp_v2_data";
+
+    // =========================================================================
+    // 2. ROBUSTE LOCALSTORAGE-SPEICHERUNG (ABGESICHERT FÜR GOOGLE SITES IFRAMES)
+    // =========================================================================
+    let state = {
+      customQuestions: {}, // { [id]: { id, topic, text, options, correct } }
+      deletedIds: [],      // [id]
+      progress: {},        // { [id]: { status: 'mastered'|'wrong', rightCount, wrongCount } }
+      history: []          // [{ timestamp, dateStr, modeLabel, score, total, percent, isExam, passed }]
+    };
+
+    function loadState() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.customQuestions = parsed.customQuestions || {};
+          state.deletedIds = Array.isArray(parsed.deletedIds) ? parsed.deletedIds : [];
+          state.progress = parsed.progress || {};
+          state.history = Array.isArray(parsed.history) ? parsed.history : [];
+        }
+      } catch (e) {
+        document.getElementById('storage-badge').textContent = 'Sitzungsspeicher';
+        document.getElementById('storage-badge').className = 'text-[11px] font-semibold text-iosOrange bg-iosOrange/12 px-2.5 py-1 rounded-full';
+      }
+    }
+
+    function saveState() {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Fallback: läuft im Arbeitsspeicher weiter ohne abzustürzen
+      }
+    }
+
+    function getAllQuestions() {
+      const deleted = new Set(state.deletedIds);
+      const list = [];
+      const usedIds = new Set();
+
+      for (const base of BASE_QUESTIONS) {
+        if (deleted.has(base.id)) continue;
+        if (state.customQuestions[base.id]) {
+          list.push(state.customQuestions[base.id]);
+        } else {
+          list.push({ ...base, options: [...base.options], correct: [...base.correct] });
+        }
+        usedIds.add(base.id);
+      }
+
+      // Neu hinzugefügte Fragen anhängen
+      for (const id of Object.keys(state.customQuestions)) {
+        if (!usedIds.has(id) && !deleted.has(id)) {
+          list.push(state.customQuestions[id]);
+        }
+      }
+      return list;
+    }
+
+    // =========================================================================
+    // 3. UI-HELFER (TOAST, MODAL, ESCAPE)
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      const icon = document.getElementById('toast-icon');
+      document.getElementById('toast-msg').textContent = msg;
+      icon.textContent = isError ? '!' : '✓';
+      icon.className = `w-5 h-5 rounded-full ${isError ? 'bg-iosRed' : 'bg-iosGreen'} text-white text-xs font-bold flex items-center justify-center`;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function showConfirm(title, text, okLabel = 'Bestätigen') {
+      return new Promise(resolve => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-text').textContent = text;
+        document.getElementById('confirm-ok').textContent = okLabel;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const close = (val) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          resolve(val);
+        };
+        document.getElementById('confirm-cancel').onclick = () => close(false);
+        document.getElementById('confirm-ok').onclick = () => close(true);
+      });
+    }
+
+    function escapeHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str ?? '';
+      return d.innerHTML;
+    }
+
+    function arraysEqualSorted(a, b) {
+      if (a.length !== b.length) return false;
+      const sa = [...a].sort((x, y) => x - y);
+      const sb = [...b].sort((x, y) => x - y);
+      return sa.every((v, i) => v === sb[i]);
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & ANSICHTEN
+    // =========================================================================
+    let currentTab = 'learn';
+    let catalogFilter = 'Alle';
+    let catalogSearch = '';
+    let editingQuestionId = null;
+
+    function showView(viewName) {
+      ['learn', 'quiz', 'result', 'progress', 'catalog'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+      });
+
+      const isQuizActive = viewName === 'quiz' || viewName === 'result';
+      document.getElementById('main-segmented-nav').classList.toggle('hidden', isQuizActive);
+
+      if (!isQuizActive) {
+        currentTab = viewName;
+        document.querySelectorAll('.seg-btn').forEach(btn => {
+          const active = btn.dataset.tab === viewName;
+          btn.classList.toggle('segmented-btn-active', active);
+          btn.classList.toggle('text-gray-600', !active);
+        });
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    // =========================================================================
+    // 5. RENDERING: LERNEN, FORTSCHRITT, KATALOG
+    // =========================================================================
+    function getStats(questions) {
+      const total = questions.length;
+      let mastered = 0, wrong = 0, seen = 0, rightSum = 0, attemptSum = 0;
+      for (const q of questions) {
+        const p = state.progress[q.id];
+        if (p) {
+          if (p.status === 'mastered') mastered++;
+          if (p.status === 'wrong') wrong++;
+          seen++;
+          rightSum += p.rightCount || 0;
+          attemptSum += (p.rightCount || 0) + (p.wrongCount || 0);
+        }
+      }
+      const accuracy = attemptSum > 0 ? Math.round((rightSum / attemptSum) * 100) : null;
+      return { total, mastered, wrong, seen, accuracy };
+    }
+
+    function renderAll() {
+      const questions = getAllQuestions();
+      renderLearn(questions);
+      renderProgress(questions);
+      renderCatalog(questions);
+    }
+
+    function renderLearn(questions) {
+      const stats = getStats(questions);
+      const pct = stats.total > 0 ? Math.round((stats.mastered / stats.total) * 100) : 0;
+
+      const circ = 207.35;
+      document.getElementById('dash-ring').style.strokeDashoffset = circ - (pct / 100) * circ;
+      document.getElementById('dash-ring-pct').textContent = `${pct}%`;
+      document.getElementById('dash-mastered').textContent = `${stats.mastered} von ${stats.total} gemeistert`;
+      document.getElementById('dash-accuracy').textContent = stats.accuracy !== null
+        ? `Erfolgsquote: ${stats.accuracy} %`
+        : 'Erfolgsquote: noch keine Versuche';
+
+      document.getElementById('sub-start-all').textContent = `Kompletter Katalog (${stats.total} Fragen)`;
+      document.getElementById('badge-wrong').textContent = stats.wrong;
+      document.getElementById('btn-start-wrong').disabled = stats.wrong === 0;
+
+      // Themen-Karten
+      const topicNames = [...TOPICS.map(t => t.name)];
+      if (questions.some(q => q.topic === 'Sonstiges')) topicNames.push('Sonstiges');
+
+      const grid = document.getElementById('topics-grid');
+      grid.innerHTML = topicNames.map(name => {
+        const meta = TOPICS.find(t => t.name === name) || { name, icon: '📌' };
+        const tQs = questions.filter(q => q.topic === name);
+        const tMast = tQs.filter(q => state.progress[q.id]?.status === 'mastered').length;
+        const tPct = tQs.length > 0 ? Math.round((tMast / tQs.length) * 100) : 0;
+
+        return `
+          <button data-topic="${escapeHtml(name)}" class="topic-btn ios-card p-4 text-left space-y-2.5 active:scale-[0.97] transition">
+            <div class="flex items-center justify-between">
+              <span class="text-2xl">${meta.icon}</span>
+              <span class="text-xs font-semibold text-iosGray">${tMast}/${tQs.length}</span>
+            </div>
+            <div>
+              <p class="font-bold text-gray-900 text-sm">${escapeHtml(name)}</p>
+              <div class="w-full h-1.5 bg-iosBg rounded-full overflow-hidden mt-2">
+                <div class="h-full bg-iosGreen rounded-full transition-all duration-300" style="width: ${tPct}%"></div>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.topic-btn').forEach(btn => {
+        btn.addEventListener('click', () => startQuiz('topic', btn.dataset.topic));
+      });
+    }
+
+    function renderProgress(questions) {
+      const stats = getStats(questions);
+      document.getElementById('stat-mastered').textContent = `${stats.mastered} / ${stats.total}`;
+      document.getElementById('stat-seen').textContent = `${stats.seen} / ${stats.total}`;
+      document.getElementById('stat-accuracy').textContent = stats.accuracy !== null ? `${stats.accuracy} %` : '– %';
+      document.getElementById('stat-exams').textContent = state.history.filter(h => h.isExam).length;
+
+      const topicNames = [...TOPICS.map(t => t.name)];
+      if (questions.some(q => q.topic === 'Sonstiges')) topicNames.push('Sonstiges');
+
+      document.getElementById('progress-topic-bars').innerHTML = topicNames.map(name => {
+        const tQs = questions.filter(q => q.topic === name);
+        const total = tQs.length || 1;
+        const mast = tQs.filter(q => state.progress[q.id]?.status === 'mastered').length;
+        const wrg = tQs.filter(q => state.progress[q.id]?.status === 'wrong').length;
+        const open = tQs.length - mast - wrg;
+
+        return `
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-gray-900">${escapeHtml(name)}</span>
+              <span class="text-iosGray">${mast} gemeistert · ${wrg} falsch · ${open} offen</span>
+            </div>
+            <div class="w-full h-2.5 bg-iosBg rounded-full overflow-hidden flex">
+              <div class="h-full bg-iosGreen transition-all duration-300" style="width: ${(mast / total) * 100}%"></div>
+              <div class="h-full bg-iosRed transition-all duration-300" style="width: ${(wrg / total) * 100}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Verlauf
+      const listEl = document.getElementById('history-list');
+      const emptyEl = document.getElementById('history-empty');
+      if (state.history.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+      } else {
+        emptyEl.classList.add('hidden');
+        listEl.innerHTML = state.history.slice(0, 30).map(h => {
+          const badgeCls = h.percent >= 80 ? 'bg-iosGreen/15 text-iosGreen' :
+                           h.percent >= 60 ? 'bg-iosOrange/15 text-iosOrange' : 'bg-iosRed/15 text-iosRed';
+          const examTag = h.isExam
+            ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${h.passed ? 'bg-iosGreen text-white' : 'bg-iosRed text-white'}">${h.passed ? 'BESTANDEN' : 'NICHT BEST.'}</span>`
+            : '';
+          return `
+            <div class="ios-card p-3.5 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <p class="font-semibold text-sm text-gray-900 truncate">${escapeHtml(h.modeLabel)}</p>
+                  ${examTag}
+                </div>
+                <p class="text-xs text-iosGray mt-0.5">${escapeHtml(h.dateStr)} · ${h.score} von ${h.total} richtig</p>
+              </div>
+              <span class="px-3 py-1 rounded-full text-sm font-bold flex-shrink-0 ${badgeCls}">${h.percent}%</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderCatalog(questions) {
+      const chipTopics = ['Alle', ...TOPICS.map(t => t.name)];
+      if (questions.some(q => q.topic === 'Sonstiges')) chipTopics.push('Sonstiges');
+
+      const chipsEl = document.getElementById('catalog-chips');
+      chipsEl.innerHTML = chipTopics.map(t => `
+        <button data-chip="${escapeHtml(t)}" class="px-3.5 py-1.5 rounded-full text-xs font-semibold flex-shrink-0 transition ${catalogFilter === t ? 'bg-iosBlue text-white shadow-xs' : 'bg-white text-gray-700'}">
+          ${escapeHtml(t)}
+        </button>
+      `).join('');
+
+      chipsEl.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          catalogFilter = btn.dataset.chip;
+          renderCatalog(getAllQuestions());
+        });
+      });
+
+      const qLower = catalogSearch.trim().toLowerCase();
+      const filtered = questions.filter(q => {
+        const matchTopic = catalogFilter === 'Alle' || q.topic === catalogFilter;
+        const matchSearch = !qLower ||
+          q.text.toLowerCase().includes(qLower) ||
+          q.options.some(o => o.toLowerCase().includes(qLower));
+        return matchTopic && matchSearch;
+      });
+
+      const listEl = document.getElementById('catalog-list');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="ios-card p-8 text-center text-sm text-iosGray">Keine Fragen gefunden.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(q => {
+        const st = state.progress[q.id]?.status;
+        const dot = st === 'mastered' ? 'bg-iosGreen' : st === 'wrong' ? 'bg-iosRed' : 'bg-gray-300';
+        const rightStr = [...q.correct].sort((a, b) => a - b).map(i => LETTERS[i]).join(', ');
+        return `
+          <button data-qid="${escapeHtml(q.id)}" class="cat-item w-full ios-card p-4 text-left flex items-start gap-3 active:scale-[0.99] transition">
+            <span class="w-2.5 h-2.5 rounded-full mt-1.5 flex-shrink-0 ${dot}"></span>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="text-[11px] font-semibold text-iosBlue bg-iosBlue/10 px-2 py-0.5 rounded-md">${escapeHtml(q.topic)}</span>
+                <span class="text-[11px] font-semibold text-iosGray">Richtig: ${escapeHtml(rightStr)}</span>
+              </div>
+              <p class="text-sm font-medium text-gray-900">${escapeHtml(q.text)}</p>
+            </div>
+            <span class="text-gray-300 text-lg font-semibold">›</span>
+          </button>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.cat-item').forEach(btn => {
+        btn.addEventListener('click', () => openCatalogEditor(btn.dataset.qid));
+      });
+    }
+
+    // =========================================================================
+    // 6. QUIZ-ENGINE (LERNMODUS & PRÜFUNGSSIMULATION)
+    // =========================================================================
+    let quiz = {
+      mode: 'all',
+      title: '',
+      items: [],
+      index: 0,
+      selected: new Set(),
+      checked: false,
+      answers: [],
+      remainingSec: 1200,
+      timerId: null
+    };
+
+    function startQuiz(mode, param = null) {
+      const allQs = getAllQuestions();
+      let pool = [];
+      let title = '';
+
+      if (mode === 'all') {
+        pool = [...allQs];
+        title = 'Alle Fragen';
+      } else if (mode === 'topic') {
+        pool = allQs.filter(q => q.topic === param);
+        title = param;
+      } else if (mode === 'wrong') {
+        pool = allQs.filter(q => state.progress[q.id]?.status === 'wrong');
+        title = 'Fehler wiederholen';
+      } else if (mode === 'exam') {
+        pool = shuffle(allQs).slice(0, Math.min(20, allQs.length));
+        title = 'Prüfungssimulation';
+      } else if (mode === 'customList') {
+        pool = [...param];
+        title = 'Fehler wiederholen';
+      }
+
+      if (pool.length === 0) {
+        showToast('Keine Fragen verfügbar', true);
+        return;
+      }
+
+      // Sortierung: Ungeübte zuerst oder komplett gemischt (außer bei Prüfung, dort immer gemischt)
+      if (mode !== 'exam') {
+        const unseenFirst = document.getElementById('toggle-unseen-first').checked;
+        if (unseenFirst) {
+          const unseen = shuffle(pool.filter(q => !state.progress[q.id]));
+          const wrong = shuffle(pool.filter(q => state.progress[q.id]?.status === 'wrong'));
+          const mastered = shuffle(pool.filter(q => state.progress[q.id]?.status === 'mastered'));
+          pool = [...unseen, ...wrong, ...mastered];
+        } else {
+          pool = shuffle(pool);
+        }
+      }
+
+      if (quiz.timerId) clearInterval(quiz.timerId);
+
+      quiz = {
+        mode,
+        title,
+        items: pool,
+        index: 0,
+        selected: new Set(),
+        checked: false,
+        answers: [],
+        remainingSec: 20 * 60, // 20-Minuten-Timer für Prüfung
+        timerId: null
+      };
+
+      const timerPill = document.getElementById('quiz-timer-pill');
+      if (mode === 'exam') {
+        timerPill.classList.remove('hidden');
+        updateTimerDisplay();
+        quiz.timerId = setInterval(() => {
+          quiz.remainingSec--;
+          updateTimerDisplay();
+          if (quiz.remainingSec <= 0) {
+            clearInterval(quiz.timerId);
+            showToast('Zeit abgelaufen – Prüfung wird ausgewertet', true);
+            finishQuiz();
+          }
+        }, 1000);
+      } else {
+        timerPill.classList.add('hidden');
+      }
+
+      showView('quiz');
+      renderQuizQuestion();
+    }
+
+    function updateTimerDisplay() {
+      const m = String(Math.max(0, Math.floor(quiz.remainingSec / 60))).padStart(2, '0');
+      const s = String(Math.max(0, quiz.remainingSec % 60)).padStart(2, '0');
+      const pill = document.getElementById('quiz-timer-pill');
+      pill.textContent = `${m}:${s}`;
+      pill.className = `text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${quiz.remainingSec <= 120 ? 'bg-iosRed/15 text-iosRed' : 'bg-gray-200 text-gray-800'}`;
+    }
+
+    function renderQuizQuestion() {
+      const q = quiz.items[quiz.index];
+      const total = quiz.items.length;
+
+      document.getElementById('quiz-topic-pill').textContent = q.topic;
+      document.getElementById('quiz-progress-text').textContent = `Frage ${quiz.index + 1} / ${total}`;
+      document.getElementById('quiz-progress-bar').style.width = `${((quiz.index + 1) / total) * 100}%`;
+      document.getElementById('quiz-question-text').textContent = q.text;
+
+      // Hinweis auf Anzahl richtiger Antworten
+      const hintEl = document.getElementById('quiz-hint-text');
+      const showHint = document.getElementById('toggle-hint-count').checked && quiz.mode !== 'exam';
+      if (showHint) {
+        hintEl.textContent = q.correct.length === 1 ? '1 Antwort richtig' : `${q.correct.length} Antworten richtig`;
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.classList.add('hidden');
+      }
+
+      // Feedback-Box zurücksetzen falls noch nicht geprüft
+      if (!quiz.checked) {
+        document.getElementById('quiz-feedback-box').classList.add('hidden');
+      }
+
+      // Optionen rendern
+      const listEl = document.getElementById('quiz-options-list');
+      listEl.innerHTML = q.options.map((opt, idx) => {
+        const isSelected = quiz.selected.has(idx);
+        const isCorrect = q.correct.includes(idx);
+
+        let cardCls = 'bg-white border-transparent text-gray-900';
+        let boxCls = isSelected ? 'bg-iosBlue border-iosBlue text-white' : 'border-gray-300 bg-white';
+        let boxIcon = isSelected ? '✓' : '';
+        let badge = '';
+
+        if (quiz.checked) {
+          if (isSelected && isCorrect) {
+            cardCls = 'bg-iosGreen/12 border-iosGreen text-gray-900';
+            boxCls = 'bg-iosGreen border-iosGreen text-white';
+            boxIcon = '✓';
+          } else if (isSelected && !isCorrect) {
+            cardCls = 'bg-iosRed/12 border-iosRed text-gray-900';
+            boxCls = 'bg-iosRed border-iosRed text-white';
+            boxIcon = '✕';
+          } else if (!isSelected && isCorrect) {
+            cardCls = 'bg-iosOrange/15 border-iosOrange text-gray-900';
+            boxCls = 'bg-iosOrange border-iosOrange text-white';
+            boxIcon = '!';
+            badge = `<span class="text-[11px] font-bold text-iosOrange bg-iosOrange/15 px-2 py-0.5 rounded-full ml-auto flex-shrink-0">Fehlte</span>`;
+          } else {
+            cardCls = 'bg-white/60 border-transparent text-iosGray';
+          }
+        } else if (isSelected) {
+          cardCls = 'bg-iosBlue/8 border-iosBlue text-gray-900';
+        }
+
+        return `
+          <button data-opt="${idx}" ${quiz.checked ? 'disabled' : ''} class="opt-btn w-full rounded-2xl border-2 p-4 text-left flex items-start gap-3 transition active:scale-[0.99] shadow-xs ${cardCls}">
+            <span class="w-6 h-6 rounded-lg border-2 flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5 ${boxCls}">
+              ${boxIcon}
+            </span>
+            <div class="flex-1 text-sm sm:text-base leading-snug">
+              <span class="font-bold mr-1">${LETTERS[idx]})</span> ${escapeHtml(opt)}
+            </div>
+            ${badge}
+          </button>
+        `;
+      }).join('');
+
+      if (!quiz.checked) {
+        listEl.querySelectorAll('.opt-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.opt);
+            if (quiz.selected.has(idx)) quiz.selected.delete(idx);
+            else quiz.selected.add(idx);
+            renderQuizQuestion();
+          });
+        });
+      }
+
+      // Primärer Button direkt unter den Optionen / Feedback
+      const primaryBtn = document.getElementById('btn-quiz-primary');
+      if (quiz.mode === 'exam') {
+        primaryBtn.textContent = quiz.index + 1 < total ? 'Nächste Frage →' : 'Prüfung auswerten';
+        primaryBtn.disabled = quiz.selected.size === 0;
+      } else if (!quiz.checked) {
+        primaryBtn.textContent = 'Antwort prüfen';
+        primaryBtn.disabled = quiz.selected.size === 0;
+      } else {
+        primaryBtn.textContent = quiz.index + 1 < total ? 'Nächste Frage →' : 'Ergebnis anzeigen';
+        primaryBtn.disabled = false;
+      }
+    }
+
+    function recordProgress(qId, isCorrect) {
+      const prev = state.progress[qId] || { status: 'unseen', rightCount: 0, wrongCount: 0 };
+      state.progress[qId] = {
+        status: isCorrect ? 'mastered' : 'wrong',
+        rightCount: prev.rightCount + (isCorrect ? 1 : 0),
+        wrongCount: prev.wrongCount + (isCorrect ? 0 : 1)
+      };
+      saveState();
+    }
+
+    function handlePrimaryQuizClick() {
+      const q = quiz.items[quiz.index];
+
+      // Prüfungsmodus: ohne sofortiges Feedback weiter
+      if (quiz.mode === 'exam') {
+        const chosen = Array.from(quiz.selected);
+        const isCorrect = arraysEqualSorted(chosen, q.correct);
+        quiz.answers.push({ question: q, selected: chosen, isCorrect });
+        recordProgress(q.id, isCorrect);
+        goNextQuestion();
+        return;
+      }
+
+      // Lernmodus
+      if (!quiz.checked) {
+        quiz.checked = true;
+        const chosen = Array.from(quiz.selected);
+        const isCorrect = arraysEqualSorted(chosen, q.correct);
+        quiz.answers.push({ question: q, selected: chosen, isCorrect });
+        recordProgress(q.id, isCorrect);
+
+        renderQuizQuestion();
+
+        const fb = document.getElementById('quiz-feedback-box');
+        fb.classList.remove('hidden');
+        if (isCorrect) {
+          fb.className = 'rounded-2xl p-4 text-sm font-semibold bg-iosGreen/15 text-iosGreen border border-iosGreen/30';
+          fb.textContent = '✓ Perfekt! Alles richtig.';
+        } else {
+          const rightStr = [...q.correct].sort((a, b) => a - b).map(i => LETTERS[i]).join(', ');
+          fb.className = 'rounded-2xl p-4 text-sm font-semibold bg-iosRed/12 text-iosRed border border-iosRed/25';
+          fb.textContent = `× Nicht ganz richtig. Musterlösung: ${rightStr}`;
+        }
+      } else {
+        goNextQuestion();
+      }
+    }
+
+    function goNextQuestion() {
+      if (quiz.index + 1 < quiz.items.length) {
+        quiz.index++;
+        quiz.selected = new Set();
+        quiz.checked = false;
+        renderQuizQuestion();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        finishQuiz();
+      }
+    }
+
+    function finishQuiz() {
+      if (quiz.timerId) clearInterval(quiz.timerId);
+
+      const total = quiz.answers.length;
+      const score = quiz.answers.filter(a => a.isCorrect).length;
+      const percent = total > 0 ? Math.round((score / total) * 100) : 0;
+      const isExam = quiz.mode === 'exam';
+      const passed = percent >= 60;
+
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) +
+                      ' · ' + now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+      state.history.unshift({
+        timestamp: Date.now(),
+        dateStr,
+        modeLabel: quiz.title,
+        score,
+        total,
+        percent,
+        isExam,
+        passed
+      });
+      saveState();
+
+      document.getElementById('res-icon').textContent = percent >= 80 ? '🏆' : (percent >= 60 ? '👍' : '💪');
+      document.getElementById('res-title').textContent = isExam
+        ? (passed ? 'Prüfung bestanden!' : 'Leider nicht bestanden')
+        : (percent >= 80 ? 'Stark gemacht!' : 'Weiter so!');
+      document.getElementById('res-sub').textContent = `${quiz.title} abgeschlossen`;
+      document.getElementById('res-percent').textContent = `${percent}%`;
+      document.getElementById('res-score').textContent = `${score} / ${total}`;
+
+      const badge = document.getElementById('res-exam-badge');
+      if (isExam) {
+        badge.classList.remove('hidden');
+        badge.textContent = passed ? 'Bestanden (≥ 60 %)' : 'Unter 60 % – nochmal üben';
+        badge.className = `inline-block px-4 py-1.5 rounded-full text-xs font-bold ${passed ? 'bg-iosGreen/15 text-iosGreen' : 'bg-iosRed/15 text-iosRed'}`;
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      const wrongItems = quiz.answers.filter(a => !a.isCorrect);
+      const wrongCard = document.getElementById('res-wrong-card');
+      const retryBtn = document.getElementById('btn-res-retry-wrong');
+
+      if (wrongItems.length > 0) {
+        wrongCard.classList.remove('hidden');
+        retryBtn.classList.remove('hidden');
+        document.getElementById('res-wrong-list').innerHTML = wrongItems.map(item => {
+          const rightStr = [...item.question.correct].sort((a, b) => a - b).map(i => LETTERS[i]).join(', ');
+          const chosenStr = [...item.selected].sort((a, b) => a - b).map(i => LETTERS[i]).join(', ');
+          return `
+            <div class="py-3 space-y-1">
+              <p class="text-sm font-semibold text-gray-900">${escapeHtml(item.question.text)}</p>
+              <p class="text-xs text-iosRed">Deine Wahl: ${escapeHtml(chosenStr || '–')}</p>
+              <p class="text-xs text-iosGreen font-medium">Richtig: ${escapeHtml(rightStr)}</p>
+            </div>
+          `;
+        }).join('');
+        retryBtn.onclick = () => startQuiz('customList', wrongItems.map(w => w.question));
+      } else {
+        wrongCard.classList.add('hidden');
+        retryBtn.classList.add('hidden');
+      }
+
+      showView('result');
+      renderAll();
+    }
+
+    // =========================================================================
+    // 7. SCHNELL-EDITOR IM QUIZ & KATALOG-EDITOR
+    // =========================================================================
+    function openQuickEdit() {
+      const q = quiz.items[quiz.index];
+      if (!q) return;
+      document.getElementById('quick-edit-qtext').textContent = q.text;
+      document.getElementById('quick-edit-options').innerHTML = q.options.map((opt, idx) => `
+        <label class="flex items-start gap-3 p-3 rounded-xl bg-iosBg cursor-pointer">
+          <input type="checkbox" value="${idx}" ${q.correct.includes(idx) ? 'checked' : ''} class="qe-cb mt-1 w-5 h-5 accent-iosBlue rounded" />
+          <span class="text-sm text-gray-900"><strong>${LETTERS[idx]})</strong> ${escapeHtml(opt)}</span>
+        </label>
+      `).join('');
+
+      const m = document.getElementById('quick-edit-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeQuickEdit() {
+      const m = document.getElementById('quick-edit-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function saveQuickEdit() {
+      const q = quiz.items[quiz.index];
+      const chosen = Array.from(document.querySelectorAll('.qe-cb:checked')).map(c => Number(c.value));
+      if (chosen.length === 0) return showToast('Mindestens 1 richtige Antwort wählen', true);
+
+      q.correct = chosen;
+      state.customQuestions[q.id] = { ...q, options: [...q.options], correct: [...q.correct] };
+      saveState();
+      closeQuickEdit();
+      renderQuizQuestion();
+      renderAll();
+      showToast('Musterlösung gespeichert');
+    }
+
+    function openCatalogEditor(qId = null) {
+      editingQuestionId = qId;
+      const existing = qId ? getAllQuestions().find(q => q.id === qId) : null;
+
+      document.getElementById('editor-title').textContent = existing ? 'Frage bearbeiten' : 'Neue Frage';
+      document.getElementById('editor-topic').value = existing ? existing.topic : 'Schrauben';
+      document.getElementById('editor-text').value = existing ? existing.text : '';
+      document.getElementById('editor-delete-wrap').classList.toggle('hidden', !existing);
+
+      const opts = existing ? existing.options : ['', '', '', ''];
+      const corr = existing ? existing.correct : [0];
+
+      document.getElementById('editor-options').innerHTML = [0, 1, 2, 3].map(idx => `
+        <div class="flex items-center gap-2.5">
+          <input type="checkbox" data-ed-cb="${idx}" ${corr.includes(idx) ? 'checked' : ''} class="w-5 h-5 accent-iosGreen rounded flex-shrink-0" />
+          <span class="text-sm font-bold text-iosGray w-4">${LETTERS[idx]})</span>
+          <input type="text" data-ed-opt="${idx}" value="${escapeHtml(opts[idx] || '')}" placeholder="Antwort ${LETTERS[idx]}"
+            class="flex-1 rounded-xl bg-iosBg px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-iosBlue" />
+        </div>
+      `).join('');
+
+      const m = document.getElementById('catalog-editor-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeCatalogEditor() {
+      const m = document.getElementById('catalog-editor-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      editingQuestionId = null;
+    }
+
+    function saveCatalogEditor() {
+      const topic = document.getElementById('editor-topic').value;
+      const text = document.getElementById('editor-text').value.trim();
+      const options = [0, 1, 2, 3].map(i => document.querySelector(`[data-ed-opt="${i}"]`).value.trim());
+      const correct = [0, 1, 2, 3].filter(i => document.querySelector(`[data-ed-cb="${i}"]`).checked);
+
+      if (!text) return showToast('Bitte Fragetext eingeben', true);
+      if (options.some(o => !o)) return showToast('Bitte alle 4 Antworten ausfüllen', true);
+      if (correct.length === 0) return showToast('Mindestens 1 richtige Antwort wählen', true);
+
+      const id = editingQuestionId || ('custom-' + Date.now());
+      state.customQuestions[id] = { id, topic, text, options, correct };
+      state.deletedIds = state.deletedIds.filter(d => d !== id);
+      saveState();
+      closeCatalogEditor();
+      renderAll();
+      showToast(editingQuestionId ? 'Frage aktualisiert' : 'Frage hinzugefügt');
+    }
+
+    // =========================================================================
+    // 8. BACKUP (EXPORT / IMPORT)
+    // =========================================================================
+    function openBackupModal() {
+      document.getElementById('backup-textarea').value = JSON.stringify(state);
+      const m = document.getElementById('backup-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeBackupModal() {
+      const m = document.getElementById('backup-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // 9. EVENT-LISTENER & INITIALISIERUNG
+    // =========================================================================
+    document.querySelectorAll('.seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => showView(btn.dataset.tab));
+    });
+
+    document.getElementById('btn-start-all').addEventListener('click', () => startQuiz('all'));
+    document.getElementById('btn-start-wrong').addEventListener('click', () => startQuiz('wrong'));
+    document.getElementById('btn-start-exam').addEventListener('click', () => startQuiz('exam'));
+
+    document.getElementById('btn-quiz-primary').addEventListener('click', handlePrimaryQuizClick);
+    document.getElementById('btn-quiz-back').addEventListener('click', () => {
+      if (quiz.timerId) clearInterval(quiz.timerId);
+      showView('learn');
+      renderAll();
+    });
+    document.getElementById('btn-res-home').addEventListener('click', () => {
+      showView('learn');
+      renderAll();
+    });
+
+    document.getElementById('btn-quiz-edit').addEventListener('click', openQuickEdit);
+    document.getElementById('btn-close-quick-edit').addEventListener('click', closeQuickEdit);
+    document.getElementById('btn-save-quick-edit').addEventListener('click', saveQuickEdit);
+
+    document.getElementById('btn-new-question').addEventListener('click', () => openCatalogEditor(null));
+    document.getElementById('btn-cancel-editor').addEventListener('click', closeCatalogEditor);
+    document.getElementById('btn-save-editor').addEventListener('click', saveCatalogEditor);
+
+    document.getElementById('btn-delete-question').addEventListener('click', async () => {
+      if (!editingQuestionId) return;
+      const ok = await showConfirm('Frage löschen?', 'Diese Frage wird aus deinem Katalog entfernt.', 'Löschen');
+      if (ok) {
+        if (!state.deletedIds.includes(editingQuestionId)) state.deletedIds.push(editingQuestionId);
+        delete state.customQuestions[editingQuestionId];
+        saveState();
+        closeCatalogEditor();
+        renderAll();
+        showToast('Frage gelöscht');
+      }
+    });
+
+    document.getElementById('btn-reset-progress').addEventListener('click', async () => {
+      const ok = await showConfirm(
+        'Lernstand zurücksetzen?',
+        'Fortschritt und Verlauf werden gelöscht. Deine geänderten Musterlösungen und eigenen Fragen bleiben erhalten.',
+        'Zurücksetzen'
+      );
+      if (ok) {
+        state.progress = {};
+        state.history = [];
+        saveState();
+        renderAll();
+        showToast('Lernstand zurückgesetzt');
+      }
+    });
+
+    document.getElementById('btn-open-backup').addEventListener('click', openBackupModal);
+    document.getElementById('btn-close-backup').addEventListener('click', closeBackupModal);
+    document.getElementById('btn-copy-backup').addEventListener('click', () => {
+      const ta = document.getElementById('backup-textarea');
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Backup-Code kopiert');
+      } catch (e) {
+        showToast('Bitte manuell markieren & kopieren', true);
+      }
+    });
+    document.getElementById('btn-import-backup').addEventListener('click', () => {
+      try {
+        const parsed = JSON.parse(document.getElementById('backup-textarea').value.trim());
+        state.customQuestions = parsed.customQuestions || {};
+        state.deletedIds = Array.isArray(parsed.deletedIds) ? parsed.deletedIds : [];
+        state.progress = parsed.progress || {};
+        state.history = Array.isArray(parsed.history) ? parsed.history : [];
+        saveState();
+        closeBackupModal();
+        renderAll();
+        showToast('Lernstand importiert');
+      } catch (e) {
+        showToast('Ungültiger Backup-Code', true);
+      }
+    });
+
+    document.getElementById('catalog-search').addEventListener('input', (e) => {
+      catalogSearch = e.target.value;
+      renderCatalog(getAllQuestions());
+    });
+
+    // App starten
+    loadState();
+    renderAll();
+    showView('learn');
+  </script>
+</body>
+</html>
